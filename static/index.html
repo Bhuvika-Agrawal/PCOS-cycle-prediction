@@ -277,12 +277,8 @@
           </div>
 
           <details class="optional-box form-full" style="margin-top:4px;">
-            <summary>Optional: Period duration, stress, sleep, medication, or symptoms</summary>
+            <summary>Optional: Add stress, sleep, medication, or symptoms</summary>
             <div class="form-grid">
-              <div>
-                <label for="periodDuration">Bleeding Duration (days, normal 3–7)</label>
-                <input id="periodDuration" type="number" min="1" max="14" value="5" />
-              </div>
               <div>
                 <label for="stressLevel">Stress Level (1–10)</label>
                 <input id="stressLevel" type="number" min="1" max="10" value="5" />
@@ -346,7 +342,6 @@
           <tr>
             <th>Start Date</th>
             <th>Status</th>
-            <th>Duration</th>
             <th>Cycle Length</th>
             <th>Stress / Sleep / Meds</th>
             <th>Symptoms / Notes</th>
@@ -491,14 +486,14 @@
 
       try {
         const pred = await fetchJSON("/api/prediction?" + params.toString());
-        els.expectedDate.textContent = `${formatDate(pred.expected_date)} – ${formatDate(pred.expected_end_date)}`;
+        els.expectedDate.textContent = formatDate(pred.expected_date);
         els.windowText.textContent =
-          `Start window: ${formatDate(pred.window_start)} – ${formatDate(pred.window_end)} ` +
-          `(Cycle ~${pred.predicted_cycle_length}d, ~${pred.expected_period_duration_days}d bleeding, ±${pred.uncertainty_plus_minus_days}d)`;
+          `Likely start window: ${formatDate(pred.window_start)} – ${formatDate(pred.window_end)} ` +
+          `(Cycle ~${pred.predicted_cycle_length} days, ±${pred.uncertainty_plus_minus_days}d)`;
 
         els.pillRow.innerHTML = "";
         if (pred.is_currently_on_period) {
-          addPill(`Active Period (Day ${pred.current_period_day}, ends ~${formatDate(pred.current_period_end_date)})`, "teal");
+          addPill(`Active Period · Day ${pred.current_period_day}`, "teal");
         } else {
           addPill(`Current Cycle · Day ${pred.current_cycle_day}`);
         }
@@ -534,10 +529,10 @@
       const metrics = [
         ["Completed Cycles", summary.completed_cycles],
         ["Median Cycle", summary.median_cycle_days + " days"],
-        ["Median Bleeding", (summary.median_bleeding_days || 5) + " days"],
         ["Min – Max Cycle", `${summary.min_cycle_days}–${summary.max_cycle_days}d`],
         ["Cycles > 45 Days", summary.prolonged_cycles_gt_45d],
         ["Variability (SD)", "±" + summary.std_dev_days + "d"],
+        ["High-Stress Avg", summary.high_stress_avg_days ? summary.high_stress_avg_days + "d" : "—"],
       ];
       metrics.forEach(([k, v]) => {
         const box = document.createElement("div");
@@ -558,7 +553,7 @@
       if (!cycles.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 7;
+        td.colSpan = 6;
         td.style.color = "#646b7a";
         td.textContent = "No periods logged yet.";
         tr.appendChild(td);
@@ -583,7 +578,6 @@
         tr.append(startTd, statusTd);
 
         const cells = [
-          `${c.period_duration_days}d (to ${formatDate(c.period_end_date)})`,
           c.cycle_length ? `${c.cycle_length} days` : "Ongoing",
           `${c.stress_level}/10 · ${c.sleep_quality}/5 · ${c.medication_taken ? "Meds" : "No meds"}`,
           [c.symptoms, c.notes].filter(Boolean).join(" · ") || "—",
@@ -644,7 +638,6 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             start_date: document.getElementById("startDate").value,
-            period_duration_days: Number(document.getElementById("periodDuration").value),
             stress_level: Number(document.getElementById("stressLevel").value),
             sleep_quality: Number(document.getElementById("sleepQuality").value),
             medication_taken: Number(document.getElementById("medTaken").value),
@@ -654,7 +647,6 @@
           }),
         });
         els.cycleForm.reset();
-        document.getElementById("periodDuration").value = 5;
         document.getElementById("stressLevel").value = 5;
         document.getElementById("sleepQuality").value = 3;
         await loadAll();

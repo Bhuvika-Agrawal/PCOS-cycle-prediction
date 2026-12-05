@@ -94,13 +94,11 @@ def predict_next_period(
     factors: list[str] = []
     if is_currently_on_period:
         factors.append(
-            f"Active period detected: Day {current_period_day} of ~{current_period_duration} bleeding days "
-            f"(normal periods last 3–7 days; expected to finish around {current_period_end.isoformat()})."
+            f"Active period detected (Day {current_period_day} since {last_period.isoformat()})."
         )
     else:
         factors.append(
-            f"Current ongoing cycle (Day {days_since_start} since {last_period.isoformat()}; "
-            f"last period likely ended around {current_period_end.isoformat()})."
+            f"Current ongoing cycle (Day {days_since_start} since {last_period.isoformat()})."
         )
 
     bundle = load_model_bundle(model_path)
