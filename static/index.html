@@ -73,7 +73,7 @@
     button:hover, .btn-link:hover { opacity: 0.9; }
     .grid {
       display: grid;
-      grid-template-columns: 1.2fr 0.8fr;
+      grid-template-columns: 1.15fr 0.85fr;
       gap: 18px;
       margin-bottom: 18px;
     }
@@ -157,10 +157,18 @@
       background: #fff;
     }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
-    .whatif-box {
+    details.optional-box {
       margin-top: 14px;
-      padding-top: 14px;
+      padding-top: 12px;
       border-top: 1px dashed var(--border);
+    }
+    details.optional-box summary {
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+      user-select: none;
     }
     .stats-grid {
       display: grid;
@@ -209,7 +217,7 @@
     <header>
       <div>
         <h1>PCOS Next-Period Date Predictor</h1>
-        <p>Log period start dates & optional triggers for adaptive date windows and clinical tracking.</p>
+        <p>Log your past period start dates to predict your next expected period date and window.</p>
       </div>
       <div class="btn-row">
         <button id="demoBtn" type="button">Load Sample History</button>
@@ -220,16 +228,16 @@
     </header>
 
     <div class="grid">
-      <!-- Prediction Hero Card + What-If -->
+      <!-- Prediction Hero Card -->
       <section class="card hero">
         <div class="eyebrow">Next Expected Period</div>
         <div id="expectedDate" class="expected-date">Log a period date to start</div>
-        <div id="windowText" class="window-text">Only 1+ past start date is required; optional signals narrow the window.</div>
+        <div id="windowText" class="window-text">Only your past period start dates are required.</div>
         <div id="pillRow" class="pill-row"></div>
         <ul id="factorsList" class="factors"></ul>
 
-        <div class="whatif-box">
-          <h2>Current-Cycle Refinement (Live What-If)</h2>
+        <details class="optional-box">
+          <summary>Optional: Update how this current cycle is going (stress, sleep, ovulation)</summary>
           <div class="form-grid">
             <div>
               <label for="simStress">Current Stress: <span id="simStressVal">5</span>/10</label>
@@ -240,27 +248,23 @@
               <input id="simSleep" type="range" min="1" max="5" value="3" />
             </div>
             <div>
-              <label for="simMeds">Cycle Medication (Metformin / Inositol)</label>
+              <label for="simMeds">Taking Cycle Medication?</label>
               <select id="simMeds">
-                <option value="0">Not taking / irregular</option>
-                <option value="1">Taking consistently</option>
+                <option value="0">No / irregular</option>
+                <option value="1">Yes (e.g., Metformin / Inositol)</option>
               </select>
             </div>
             <div>
-              <label for="simOvulation">Optional Ovulation / LH Surge Date</label>
+              <label for="simOvulation">Ovulation / LH Surge Date (if known)</label>
               <input id="simOvulation" type="date" />
             </div>
-            <div>
-              <label for="simAsOf">Simulate "Today" Date (Mid-Cycle Check)</label>
-              <input id="simAsOf" type="date" />
-            </div>
-            <div style="display:flex;align-items:flex-end;">
+            <div class="form-full">
               <button id="refreshPredBtn" class="primary" type="button" style="width:100%;justify-content:center;">
                 Update Forecast
               </button>
             </div>
           </div>
-        </div>
+        </details>
       </section>
 
       <!-- Log Period Form -->
@@ -271,34 +275,41 @@
             <label for="startDate">Period Start Date (Required)</label>
             <input id="startDate" type="date" required />
           </div>
-          <div>
-            <label for="stressLevel">Cycle Stress (1–10)</label>
-            <input id="stressLevel" type="number" min="1" max="10" value="5" />
-          </div>
-          <div>
-            <label for="sleepQuality">Sleep Quality (1–5)</label>
-            <input id="sleepQuality" type="number" min="1" max="5" value="3" />
-          </div>
-          <div>
-            <label for="medTaken">Medication Taken</label>
-            <select id="medTaken">
-              <option value="0">No</option>
-              <option value="1">Yes</option>
-            </select>
-          </div>
-          <div>
-            <label for="ovulationDate">Ovulation Date (Optional)</label>
-            <input id="ovulationDate" type="date" />
-          </div>
-          <div class="form-full">
-            <label for="symptoms">Symptoms (Optional)</label>
-            <input id="symptoms" type="text" placeholder="e.g., cramps, acne flare, fatigue" />
-          </div>
-          <div class="form-full">
-            <label for="notes">Notes (Optional)</label>
-            <input id="notes" type="text" placeholder="e.g., travel, exam week, started inositol" />
-          </div>
-          <div class="form-full">
+
+          <details class="optional-box form-full" style="margin-top:4px;">
+            <summary>Optional: Add stress, sleep, medication, or symptoms</summary>
+            <div class="form-grid">
+              <div>
+                <label for="stressLevel">Stress Level (1–10)</label>
+                <input id="stressLevel" type="number" min="1" max="10" value="5" />
+              </div>
+              <div>
+                <label for="sleepQuality">Sleep Quality (1–5)</label>
+                <input id="sleepQuality" type="number" min="1" max="5" value="3" />
+              </div>
+              <div>
+                <label for="medTaken">Medication Taken</label>
+                <select id="medTaken">
+                  <option value="0">No</option>
+                  <option value="1">Yes</option>
+                </select>
+              </div>
+              <div>
+                <label for="ovulationDate">Ovulation Date</label>
+                <input id="ovulationDate" type="date" />
+              </div>
+              <div class="form-full">
+                <label for="symptoms">Symptoms (for Doctor CSV)</label>
+                <input id="symptoms" type="text" placeholder="e.g., cramps, acne flare, fatigue" />
+              </div>
+              <div class="form-full">
+                <label for="notes">Notes</label>
+                <input id="notes" type="text" placeholder="e.g., travel, exam week, started inositol" />
+              </div>
+            </div>
+          </details>
+
+          <div class="form-full" style="margin-top:6px;">
             <button class="primary" type="submit" style="width:100%;justify-content:center;">
               Save Period Date
             </button>
@@ -359,15 +370,12 @@
       simSleepVal: document.getElementById("simSleepVal"),
       simMeds: document.getElementById("simMeds"),
       simOvulation: document.getElementById("simOvulation"),
-      simAsOf: document.getElementById("simAsOf"),
       cycleForm: document.getElementById("cycleForm"),
       formMsg: document.getElementById("formMsg"),
       cyclesBody: document.getElementById("cyclesBody"),
       clinicalSummary: document.getElementById("clinicalSummary"),
       cycleChart: document.getElementById("cycleChart"),
     };
-
-    els.simAsOf.value = new Date().toISOString().slice(0, 10);
 
     function formatDate(iso) {
       const d = new Date(iso + "T00:00:00");
@@ -421,7 +429,6 @@
         return node;
       };
 
-      // Grid & 45-day prolonged threshold
       [minY, Math.round((minY + maxY) / 2), maxY].forEach(tick => {
         const y = yAt(tick);
         svg.appendChild(make("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#eee4e8" }));
@@ -438,7 +445,6 @@
         }));
       }
 
-      // Historical polyline & points
       if (completed.length > 1) {
         const pts = completed.map((c, i) => `${xAt(i)},${yAt(c.cycle_length)}`).join(" ");
         svg.appendChild(make("polyline", { fill: "none", stroke: "#b8325f", "stroke-width": 2.5, points: pts }));
@@ -453,7 +459,6 @@
         svg.appendChild(lbl);
       });
 
-      // Predicted quantile bar + median dot
       if (prediction) {
         const px = xAt(completed.length);
         const yMin = yAt(prediction.window_min_days);
@@ -477,7 +482,6 @@
         current_meds: els.simMeds.value,
       });
       if (els.simOvulation.value) params.set("ovulation_date", els.simOvulation.value);
-      if (els.simAsOf.value) params.set("as_of_date", els.simAsOf.value);
 
       try {
         const pred = await fetchJSON("/api/prediction?" + params.toString());
@@ -637,7 +641,6 @@
     document.getElementById("demoBtn").onclick = async () => {
       showNotice("");
       await fetchJSON("/api/demo-data", { method: "POST" });
-      els.simAsOf.value = new Date().toISOString().slice(0, 10);
       await loadAll();
     };
 
