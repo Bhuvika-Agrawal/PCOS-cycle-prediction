@@ -277,8 +277,22 @@
           </div>
 
           <details class="optional-box form-full" style="margin-top:4px;">
-            <summary>Optional: Add stress, sleep, medication, or symptoms</summary>
+            <summary>Optional: Add period length, stress, sleep, medication, or symptoms</summary>
             <div class="form-grid">
+              <div>
+                <label for="periodDuration">Period Length (Bleeding Days)</label>
+                <select id="periodDuration">
+                  <option value="2">2 days</option>
+                  <option value="3">3 days</option>
+                  <option value="4">4 days</option>
+                  <option value="5" selected>5 days (Default)</option>
+                  <option value="6">6 days</option>
+                  <option value="7">7 days</option>
+                  <option value="8">8 days</option>
+                  <option value="9">9 days</option>
+                  <option value="10">10+ days</option>
+                </select>
+              </div>
               <div>
                 <label for="stressLevel">Stress Level (1–10)</label>
                 <input id="stressLevel" type="number" min="1" max="10" value="5" />
@@ -638,6 +652,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             start_date: document.getElementById("startDate").value,
+            period_duration_days: Number(document.getElementById("periodDuration").value),
             stress_level: Number(document.getElementById("stressLevel").value),
             sleep_quality: Number(document.getElementById("sleepQuality").value),
             medication_taken: Number(document.getElementById("medTaken").value),
@@ -647,6 +662,7 @@
           }),
         });
         els.cycleForm.reset();
+        document.getElementById("periodDuration").value = "5";
         document.getElementById("stressLevel").value = 5;
         document.getElementById("sleepQuality").value = 3;
         await loadAll();

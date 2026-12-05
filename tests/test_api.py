@@ -24,6 +24,7 @@ def test_health_and_dashboard_serve(client: TestClient):
     dash = client.get("/")
     assert dash.status_code == 200
     assert "PCOS Next-Period Date Predictor" in dash.text
+    assert "5 days (Default)" in dash.text
 
     health = client.get("/api/health")
     assert health.status_code == 200
