@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PCOS Next-Period Predictor</title>
+  <style>
+    :root {
+      --bg: #faf7f8;
+      --card: #ffffff;
+      --ink: #1f2430;
+      --muted: #646b7a;
+      --border: #eadfe3;
+      --accent: #b8325f;
+      --accent-soft: #fcebf1;
+      --teal: #0f766e;
+      --teal-soft: #e6f4f2;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 18px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, .btn-link {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    button:hover, .btn-link:hover { opacity: 0.9; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(31, 36, 48, 0.04);
+    }
+    .hero {
+      background: linear-gradient(135deg, #fff6f9 0%, #ffffff 70%);
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .expected-date {
+      font-size: 2.1rem;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .window-text {
+      font-size: 1rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .pill.teal { background: var(--teal-soft); color: var(--teal); }
+    .pill.amber { background: var(--amber-soft); color: var(--amber); }
+    .factors {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .factors li { margin-bottom: 4px; }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.1rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .form-full { grid-column: 1 / -1; }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input[type="date"], input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .whatif-box {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .stat {
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat .k { font-size: 0.78rem; color: var(--muted); }
+    .stat .v { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+    .chart-wrap { width: 100%; overflow-x: auto; }
+    svg { width: 100%; height: 240px; display: block; }
+    .notice {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      font-size: 0.88rem;
+      margin-top: 10px;
+    }
+    .disclaimer {
+      margin-top: 20px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>PCOS Next-Period Date Predictor</h1>
+        <p>Log period start dates & optional triggers for adaptive date windows and clinical tracking.</p>
+      </div>
+      <div class="btn-row">
+        <button id="demoBtn" type="button">Load Sample History (Nov 30, 2026)</button>
+        <a class="btn-link" href="/api/clinical-summary/export">Download Doctor CSV</a>
+        <a class="btn-link" href="/docs" target="_blank">API Docs</a>
+        <button id="clearBtn" type="button">Clear All</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Prediction Hero Card + What-If -->
+      <section class="card hero">
+        <div class="eyebrow">Next Expected Period</div>
+        <div id="expectedDate" class="expected-date">Log a period date to start</div>
+        <div id="windowText" class="window-text">Only 1+ past start date is required; optional signals narrow the window.</div>
+        <div id="pillRow" class="pill-row"></div>
+        <ul id="factorsList" class="factors"></ul>
+
+        <div class="whatif-box">
+          <h2>Current-Cycle Refinement (Live What-If)</h2>
+          <div class="form-grid">
+            <div>
+              <label for="simStress">Current Stress: <span id="simStressVal">5</span>/10</label>
+              <input id="simStress" type="range" min="1" max="10" value="5" />
+            </div>
+            <div>
+              <label for="simSleep">Current Sleep Quality: <span id="simSleepVal">3</span>/5</label>
+              <input id="simSleep" type="range" min="1" max="5" value="3" />
+            </div>
+            <div>
+              <label for="simMeds">Cycle Medication (Metformin / Inositol)</label>
+              <select id="simMeds">
+                <option value="0">Not taking / irregular</option>
+                <option value="1">Taking consistently</option>
+              </select>
+            </div>
+            <div>
+              <label for="simOvulation">Optional Ovulation / LH Surge Date</label>
+              <input id="simOvulation" type="date" />
+            </div>
+            <div>
+              <label for="simAsOf">Simulate "Today" Date (Mid-Cycle Check)</label>
+              <input id="simAsOf" type="date" />
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button id="refreshPredBtn" class="primary" type="button" style="width:100%;justify-content:center;">
+                Update Forecast
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Log Period Form -->
+      <section class="card">
+        <h2>Log a Period Start Date</h2>
+        <form id="cycleForm" class="form-grid">
+          <div class="form-full">
+            <label for="startDate">Period Start Date (Required)</label>
+            <input id="startDate" type="date" required />
+          </div>
+          <div>
+            <label for="stressLevel">Cycle Stress (1–10)</label>
+            <input id="stressLevel" type="number" min="1" max="10" value="5" />
+          </div>
+          <div>
+            <label for="sleepQuality">Sleep Quality (1–5)</label>
+            <input id="sleepQuality" type="number" min="1" max="5" value="3" />
+          </div>
+          <div>
+            <label for="medTaken">Medication Taken</label>
+            <select id="medTaken">
+              <option value="0">No</option>
+              <option value="1">Yes</option>
+            </select>
+          </div>
+          <div>
+            <label for="ovulationDate">Ovulation Date (Optional)</label>
+            <input id="ovulationDate" type="date" />
+          </div>
+          <div class="form-full">
+            <label for="symptoms">Symptoms (Optional)</label>
+            <input id="symptoms" type="text" placeholder="e.g., cramps, acne flare, fatigue" />
+          </div>
+          <div class="form-full">
+            <label for="notes">Notes (Optional)</label>
+            <input id="notes" type="text" placeholder="e.g., travel, exam week, started inositol" />
+          </div>
+          <div class="form-full">
+            <button class="primary" type="submit" style="width:100%;justify-content:center;">
+              Save Period Date
+            </button>
+          </div>
+        </form>
+        <div id="formMsg" class="notice" style="display:none;"></div>
+      </section>
+    </div>
+
+    <!-- Trend Chart & Clinical Summary -->
+    <div class="grid">
+      <section class="card">
+        <h2>Cycle Length History & Predicted Window</h2>
+        <div class="chart-wrap">
+          <svg id="cycleChart" viewBox="0 0 640 240" aria-label="Cycle length trend chart"></svg>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Doctor-Visit Clinical Summary</h2>
+        <div id="clinicalSummary" class="stats-grid"></div>
+      </section>
+    </div>
+
+    <!-- Logged History Table -->
+    <section class="card">
+      <h2>Logged Period History</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Start Date</th>
+            <th>Cycle Length</th>
+            <th>Stress</th>
+            <th>Sleep</th>
+            <th>Meds</th>
+            <th>Symptoms / Notes</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="cyclesBody"></tbody>
+      </table>
+    </section>
+
+    <p class="disclaimer">
+      Decision-support & tracking tool only — not a substitute for professional medical diagnosis or fertility contraception advice.
+    </p>
+  </div>
+
+  <script>
+    const els = {
+      expectedDate: document.getElementById("expectedDate"),
+      windowText: document.getElementById("windowText"),
+      pillRow: document.getElementById("pillRow"),
+      factorsList: document.getElementById("factorsList"),
+      simStress: document.getElementById("simStress"),
+      simStressVal: document.getElementById("simStressVal"),
+      simSleep: document.getElementById("simSleep"),
+      simSleepVal: document.getElementById("simSleepVal"),
+      simMeds: document.getElementById("simMeds"),
+      simOvulation: document.getElementById("simOvulation"),
+      simAsOf: document.getElementById("simAsOf"),
+      cycleForm: document.getElementById("cycleForm"),
+      formMsg: document.getElementById("formMsg"),
+      cyclesBody: document.getElementById("cyclesBody"),
+      clinicalSummary: document.getElementById("clinicalSummary"),
+      cycleChart: document.getElementById("cycleChart"),
+    };
+
+    els.simAsOf.value = new Date().toISOString().slice(0, 10);
+
+    function formatDate(iso) {
+      const d = new Date(iso + "T00:00:00");
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function addPill(text, cls = "") {
+      const span = document.createElement("span");
+      span.className = "pill " + cls;
+      span.textContent = text;
+      els.pillRow.appendChild(span);
+    }
+
+    function showNotice(msg) {
+      if (!msg) {
+        els.formMsg.style.display = "none";
+        return;
+      }
+      els.formMsg.textContent = msg;
+      els.formMsg.style.display = "block";
+    }
+
+    async function fetchJSON(url, opts = {}) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    function renderChart(cycles, prediction) {
+      const svg = els.cycleChart;
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      const completed = cycles.filter(c => c.cycle_length !== null);
+      if (!completed.length && !prediction) return;
+
+      const W = 640, H = 240, padL = 42, padR = 24, padT = 22, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const values = completed.map(c => c.cycle_length);
+      if (prediction) values.push(prediction.window_max_days, prediction.window_min_days);
+      const minY = Math.max(15, Math.min(...values) - 5);
+      const maxY = Math.max(55, Math.max(...values) + 5);
+      const totalPts = completed.length + (prediction ? 1 : 0);
+
+      const xAt = i => totalPts <= 1 ? padL + plotW / 2 : padL + (i / (totalPts - 1)) * plotW;
+      const yAt = v => padT + ((maxY - v) / (maxY - minY)) * plotH;
+
+      const ns = "http://www.w3.org/2000/svg";
+      const make = (tag, attrs) => {
+        const node = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, String(v)));
+        return node;
+      };
+
+      // Grid & 45-day prolonged threshold
+      [minY, Math.round((minY + maxY) / 2), maxY].forEach(tick => {
+        const y = yAt(tick);
+        svg.appendChild(make("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#eee4e8" }));
+        const lbl = make("text", { x: 6, y: y + 4, fill: "#646b7a", "font-size": 11 });
+        lbl.textContent = tick + "d";
+        svg.appendChild(lbl);
+      });
+
+      if (45 >= minY && 45 <= maxY) {
+        const y45 = yAt(45);
+        svg.appendChild(make("line", {
+          x1: padL, y1: y45, x2: W - padR, y2: y45,
+          stroke: "#d97706", "stroke-dasharray": "4 4", "stroke-width": 1.2
+        }));
+      }
+
+      // Historical polyline & points
+      if (completed.length > 1) {
+        const pts = completed.map((c, i) => `${xAt(i)},${yAt(c.cycle_length)}`).join(" ");
+        svg.appendChild(make("polyline", { fill: "none", stroke: "#b8325f", "stroke-width": 2.5, points: pts }));
+      }
+      completed.forEach((c, i) => {
+        const cx = xAt(i), cy = yAt(c.cycle_length);
+        svg.appendChild(make("circle", {
+          cx, cy, r: 5, fill: c.cycle_length > 45 ? "#b45309" : "#b8325f"
+        }));
+        const lbl = make("text", { x: cx, y: H - 10, "text-anchor": "middle", fill: "#646b7a", "font-size": 10 });
+        lbl.textContent = c.start_date.slice(5);
+        svg.appendChild(lbl);
+      });
+
+      // Predicted quantile bar + median dot
+      if (prediction) {
+        const px = xAt(completed.length);
+        const yMin = yAt(prediction.window_min_days);
+        const yMax = yAt(prediction.window_max_days);
+        const yMed = yAt(prediction.predicted_cycle_length);
+        svg.appendChild(make("rect", {
+          x: px - 10, y: yMax, width: 20, height: Math.max(4, yMin - yMax),
+          rx: 6, fill: "#0f766e", opacity: 0.22
+        }));
+        svg.appendChild(make("circle", { cx: px, cy: yMed, r: 6, fill: "#0f766e" }));
+        const lbl = make("text", { x: px, y: H - 10, "text-anchor": "middle", fill: "#0f766e", "font-size": 10, "font-weight": 700 });
+        lbl.textContent = "Next";
+        svg.appendChild(lbl);
+      }
+    }
+
+    async function refreshPrediction() {
+      const params = new URLSearchParams({
+        current_stress: els.simStress.value,
+        current_sleep: els.simSleep.value,
+        current_meds: els.simMeds.value,
+      });
+      if (els.simOvulation.value) params.set("ovulation_date", els.simOvulation.value);
+      if (els.simAsOf.value) params.set("as_of_date", els.simAsOf.value);
+
+      try {
+        const pred = await fetchJSON("/api/prediction?" + params.toString());
+        els.expectedDate.textContent = formatDate(pred.expected_date);
+        els.windowText.textContent =
+          `Likely window: ${formatDate(pred.window_start)} – ${formatDate(pred.window_end)} ` +
+          `(Cycle length ~${pred.predicted_cycle_length} days, ±${pred.uncertainty_plus_minus_days}d)`;
+
+        els.pillRow.innerHTML = "";
+        addPill(`Cycle Day ${pred.current_cycle_day}`);
+        addPill(`Confidence: ${pred.confidence_tier}`, pred.confidence_tier === "High" ? "teal" : "");
+        if (pred.ovulation_locked) addPill("Ovulation Locked", "teal");
+        if (pred.is_delayed_re_forecast) addPill("Mid-Cycle Re-Forecast", "amber");
+
+        els.factorsList.innerHTML = "";
+        pred.factors_applied.forEach(text => {
+          const li = document.createElement("li");
+          li.textContent = text;
+          els.factorsList.appendChild(li);
+        });
+        return pred;
+      } catch (_err) {
+        els.expectedDate.textContent = "Log a period date to start";
+        els.windowText.textContent = "Add at least 1 past period start date or load the sample history.";
+        els.pillRow.innerHTML = "";
+        els.factorsList.innerHTML = "";
+        return null;
+      }
+    }
+
+    function renderSummary(summary) {
+      els.clinicalSummary.innerHTML = "";
+      if (!summary.completed_cycles) {
+        const p = document.createElement("p");
+        p.style.color = "#646b7a";
+        p.textContent = summary.message || "Log at least 2 dates for statistics.";
+        els.clinicalSummary.appendChild(p);
+        return;
+      }
+      const metrics = [
+        ["Completed Cycles", summary.completed_cycles],
+        ["Median Length", summary.median_cycle_days + " days"],
+        ["Min – Max Range", `${summary.min_cycle_days}–${summary.max_cycle_days}d`],
+        ["Cycles > 45 Days", summary.prolonged_cycles_gt_45d],
+        ["Variability (SD)", "±" + summary.std_dev_days + "d"],
+        ["High-Stress Avg", summary.high_stress_avg_days ? summary.high_stress_avg_days + "d" : "—"],
+      ];
+      metrics.forEach(([k, v]) => {
+        const box = document.createElement("div");
+        box.className = "stat";
+        const kEl = document.createElement("div");
+        kEl.className = "k";
+        kEl.textContent = k;
+        const vEl = document.createElement("div");
+        vEl.className = "v";
+        vEl.textContent = String(v);
+        box.append(kEl, vEl);
+        els.clinicalSummary.appendChild(box);
+      });
+    }
+
+    function renderCyclesTable(cycles) {
+      els.cyclesBody.innerHTML = "";
+      if (!cycles.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.style.color = "#646b7a";
+        td.textContent = "No periods logged yet.";
+        tr.appendChild(td);
+        els.cyclesBody.appendChild(tr);
+        return;
+      }
+      [...cycles].reverse().forEach(c => {
+        const tr = document.createElement("tr");
+        const cells = [
+          formatDate(c.start_date),
+          c.cycle_length ? `${c.cycle_length} days` : "Ongoing",
+          `${c.stress_level}/10`,
+          `${c.sleep_quality}/5`,
+          c.medication_taken ? "Yes" : "No",
+          [c.symptoms, c.notes].filter(Boolean).join(" · ") || "—",
+        ];
+        cells.forEach(val => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        const actionTd = document.createElement("td");
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.textContent = "Delete";
+        delBtn.onclick = async () => {
+          await fetchJSON(`/api/cycles/${c.id}`, { method: "DELETE" });
+          await loadAll();
+        };
+        actionTd.appendChild(delBtn);
+        tr.appendChild(actionTd);
+        els.cyclesBody.appendChild(tr);
+      });
+    }
+
+    async function loadAll() {
+      const [cycles, summary] = await Promise.all([
+        fetchJSON("/api/cycles"),
+        fetchJSON("/api/clinical-summary"),
+      ]);
+      if (cycles.length) {
+        const latest = cycles[cycles.length - 1];
+        els.simStress.value = latest.stress_level;
+        els.simStressVal.textContent = latest.stress_level;
+        els.simSleep.value = latest.sleep_quality;
+        els.simSleepVal.textContent = latest.sleep_quality;
+        els.simMeds.value = String(latest.medication_taken);
+        if (latest.ovulation_date) els.simOvulation.value = latest.ovulation_date;
+      }
+      const pred = await refreshPrediction();
+      renderCyclesTable(cycles);
+      renderSummary(summary);
+      renderChart(cycles, pred);
+    }
+
+    els.simStress.oninput = () => { els.simStressVal.textContent = els.simStress.value; };
+    els.simSleep.oninput = () => { els.simSleepVal.textContent = els.simSleep.value; };
+    document.getElementById("refreshPredBtn").onclick = async () => {
+      const cycles = await fetchJSON("/api/cycles");
+      const pred = await refreshPrediction();
+      renderChart(cycles, pred);
+    };
+
+    els.cycleForm.onsubmit = async (e) => {
+      e.preventDefault();
+      showNotice("");
+      try {
+        await fetchJSON("/api/cycles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start_date: document.getElementById("startDate").value,
+            stress_level: Number(document.getElementById("stressLevel").value),
+            sleep_quality: Number(document.getElementById("sleepQuality").value),
+            medication_taken: Number(document.getElementById("medTaken").value),
+            ovulation_date: document.getElementById("ovulationDate").value || null,
+            symptoms: document.getElementById("symptoms").value,
+            notes: document.getElementById("notes").value,
+          }),
+        });
+        els.cycleForm.reset();
+        document.getElementById("stressLevel").value = 5;
+        document.getElementById("sleepQuality").value = 3;
+        await loadAll();
+      } catch (err) {
+        showNotice(err.message);
+      }
+    };
+
+    document.getElementById("demoBtn").onclick = async () => {
+      showNotice("");
+      await fetchJSON("/api/demo-data", { method: "POST" });
+      els.simAsOf.value = "2026-12-05";
+      await loadAll();
+    };
+
+    document.getElementById("clearBtn").onclick = async () => {
+      showNotice("");
+      await fetchJSON("/api/cycles", { method: "DELETE" });
+      els.simOvulation.value = "";
+      await loadAll();
+    };
+
+    loadAll();
+  </script>
+</body>
+</html>

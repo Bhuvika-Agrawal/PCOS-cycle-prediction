@@ -1,0 +1,15 @@
+{
+  "train_patients": 260,
+  "val_patients": 60,
+  "test_patients": 80,
+  "test_samples": 1840,
+  "model_mae_days": 8.22,
+  "model_rmse_days": 11.95,
+  "baseline_mae_days": 9.34,
+  "baseline_rmse_days": 12.7,
+  "mae_improvement_days": 1.12,
+  "within_7_days_pct": 60.1,
+  "baseline_within_7_days_pct": 52.6,
+  "interval_80_coverage_pct": 78.3,
+  "median_window_width_days": 27.3
+}
