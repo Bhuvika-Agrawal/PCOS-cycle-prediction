@@ -272,13 +272,17 @@
         <h2>Log a Period Start Date</h2>
         <form id="cycleForm" class="form-grid">
           <div class="form-full">
-            <label for="startDate">Period Start Date (Required)</label>
+            <label for="startDate">Period Start Date (Required — past or current)</label>
             <input id="startDate" type="date" required />
           </div>
 
           <details class="optional-box form-full" style="margin-top:4px;">
-            <summary>Optional: Add stress, sleep, medication, or symptoms</summary>
+            <summary>Optional: Period duration, stress, sleep, medication, or symptoms</summary>
             <div class="form-grid">
+              <div>
+                <label for="periodDuration">Bleeding Duration (days, normal 3–7)</label>
+                <input id="periodDuration" type="number" min="1" max="14" value="5" />
+              </div>
               <div>
                 <label for="stressLevel">Stress Level (1–10)</label>
                 <input id="stressLevel" type="number" min="1" max="10" value="5" />
@@ -341,10 +345,10 @@
         <thead>
           <tr>
             <th>Start Date</th>
+            <th>Status</th>
+            <th>Duration</th>
             <th>Cycle Length</th>
-            <th>Stress</th>
-            <th>Sleep</th>
-            <th>Meds</th>
+            <th>Stress / Sleep / Meds</th>
             <th>Symptoms / Notes</th>
             <th></th>
           </tr>
@@ -376,6 +380,8 @@
       clinicalSummary: document.getElementById("clinicalSummary"),
       cycleChart: document.getElementById("cycleChart"),
     };
+
+    document.getElementById("startDate").max = new Date().toISOString().slice(0, 10);
 
     function formatDate(iso) {
       const d = new Date(iso + "T00:00:00");
@@ -485,13 +491,17 @@
 
       try {
         const pred = await fetchJSON("/api/prediction?" + params.toString());
-        els.expectedDate.textContent = formatDate(pred.expected_date);
+        els.expectedDate.textContent = `${formatDate(pred.expected_date)} – ${formatDate(pred.expected_end_date)}`;
         els.windowText.textContent =
-          `Likely window: ${formatDate(pred.window_start)} – ${formatDate(pred.window_end)} ` +
-          `(Cycle length ~${pred.predicted_cycle_length} days, ±${pred.uncertainty_plus_minus_days}d)`;
+          `Start window: ${formatDate(pred.window_start)} – ${formatDate(pred.window_end)} ` +
+          `(Cycle ~${pred.predicted_cycle_length}d, ~${pred.expected_period_duration_days}d bleeding, ±${pred.uncertainty_plus_minus_days}d)`;
 
         els.pillRow.innerHTML = "";
-        addPill(`Cycle Day ${pred.current_cycle_day}`);
+        if (pred.is_currently_on_period) {
+          addPill(`Active Period (Day ${pred.current_period_day}, ends ~${formatDate(pred.current_period_end_date)})`, "teal");
+        } else {
+          addPill(`Current Cycle · Day ${pred.current_cycle_day}`);
+        }
         addPill(`Confidence: ${pred.confidence_tier}`, pred.confidence_tier === "High" ? "teal" : "");
         if (pred.ovulation_locked) addPill("Ovulation Locked", "teal");
         if (pred.is_delayed_re_forecast) addPill("Mid-Cycle Re-Forecast", "amber");
@@ -523,11 +533,11 @@
       }
       const metrics = [
         ["Completed Cycles", summary.completed_cycles],
-        ["Median Length", summary.median_cycle_days + " days"],
-        ["Min – Max Range", `${summary.min_cycle_days}–${summary.max_cycle_days}d`],
+        ["Median Cycle", summary.median_cycle_days + " days"],
+        ["Median Bleeding", (summary.median_bleeding_days || 5) + " days"],
+        ["Min – Max Cycle", `${summary.min_cycle_days}–${summary.max_cycle_days}d`],
         ["Cycles > 45 Days", summary.prolonged_cycles_gt_45d],
         ["Variability (SD)", "±" + summary.std_dev_days + "d"],
-        ["High-Stress Avg", summary.high_stress_avg_days ? summary.high_stress_avg_days + "d" : "—"],
       ];
       metrics.forEach(([k, v]) => {
         const box = document.createElement("div");
@@ -557,12 +567,25 @@
       }
       [...cycles].reverse().forEach(c => {
         const tr = document.createElement("tr");
+        const statusLabels = {
+          current_period: "Active Period",
+          current_cycle: "Current Cycle",
+          past: "Past Cycle",
+        };
+        const statusTd = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "pill " + (c.cycle_status === "current_period" ? "teal" : c.cycle_status === "current_cycle" ? "amber" : "");
+        badge.textContent = statusLabels[c.cycle_status] || "Past Cycle";
+        statusTd.appendChild(badge);
+
+        const startTd = document.createElement("td");
+        startTd.textContent = formatDate(c.start_date);
+        tr.append(startTd, statusTd);
+
         const cells = [
-          formatDate(c.start_date),
+          `${c.period_duration_days}d (to ${formatDate(c.period_end_date)})`,
           c.cycle_length ? `${c.cycle_length} days` : "Ongoing",
-          `${c.stress_level}/10`,
-          `${c.sleep_quality}/5`,
-          c.medication_taken ? "Yes" : "No",
+          `${c.stress_level}/10 · ${c.sleep_quality}/5 · ${c.medication_taken ? "Meds" : "No meds"}`,
           [c.symptoms, c.notes].filter(Boolean).join(" · ") || "—",
         ];
         cells.forEach(val => {
@@ -621,6 +644,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             start_date: document.getElementById("startDate").value,
+            period_duration_days: Number(document.getElementById("periodDuration").value),
             stress_level: Number(document.getElementById("stressLevel").value),
             sleep_quality: Number(document.getElementById("sleepQuality").value),
             medication_taken: Number(document.getElementById("medTaken").value),
@@ -630,6 +654,7 @@
           }),
         });
         els.cycleForm.reset();
+        document.getElementById("periodDuration").value = 5;
         document.getElementById("stressLevel").value = 5;
         document.getElementById("sleepQuality").value = 3;
         await loadAll();

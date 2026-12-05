@@ -3,6 +3,8 @@ Adaptive PCOS Next-Period Date Prediction & Clinical Summary Engine.
 
 Combines:
 - Quantile XGBoost models (p10, p50, p90) trained on patient-grouped longitudinal data
+- Normal menstrual bleeding duration awareness (3-7 days, typical 5 days)
+- Automatic current-vs-past cycle detection (active bleeding vs ongoing cycle vs delayed)
 - Cold-start clinical PCOS priors when only 1-2 dates are logged
 - Ovulation / luteal-phase lock-in when ovulation signs are logged
 - Mid-cycle conditional re-forecasting when the current cycle passes median length
@@ -17,6 +19,7 @@ import numpy as np
 from features import dates_to_cycles, extract_features, parse_iso_date
 
 DEFAULT_MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pcos_model.pkl")
+DEFAULT_PERIOD_DURATION_DAYS = 5
 
 _MODEL_CACHE: dict[str, dict] = {}
 
@@ -34,17 +37,21 @@ def load_model_bundle(model_path: str = DEFAULT_MODEL_PATH) -> dict | None:
     return bundle
 
 
-def _validate_triggers(stress: float, sleep: float, meds: int) -> None:
+def _validate_triggers(stress: float, sleep: float, meds: int, duration: int) -> None:
     if not 1 <= stress <= 10:
         raise ValueError(f"stress_level must be between 1 and 10, got {stress}")
     if not 1 <= sleep <= 5:
         raise ValueError(f"sleep_quality must be between 1 and 5, got {sleep}")
     if meds not in (0, 1):
         raise ValueError(f"medication_taken must be 0 or 1, got {meds}")
+    if not 1 <= duration <= 14:
+        raise ValueError(f"period_duration_days must be between 1 and 14, got {duration}")
 
 
 def predict_next_period(
     start_dates: list[str | date],
+    period_durations: list[int] | None = None,
+    default_period_duration: int = DEFAULT_PERIOD_DURATION_DAYS,
     stress_levels: list[float] | None = None,
     sleep_qualities: list[float] | None = None,
     medications: list[int] | None = None,
@@ -56,19 +63,46 @@ def predict_next_period(
     model_path: str = DEFAULT_MODEL_PATH,
 ) -> dict:
     """
-    Predict the next period start date and 80% expected date window.
+    Predict the next period start date, expected bleeding span, and 80% window.
 
-    Works with 1+ logged period start dates, optionally enhanced by triggers
-    (stress, sleep, medication) and ovulation detection.
+    Automatically detects whether the latest logged start date represents an
+    active period (within normal/logged bleeding days), an ongoing cycle, or a
+    delayed ongoing cycle relative to as_of_date.
     """
-    _validate_triggers(current_stress, current_sleep, current_meds)
+    _validate_triggers(current_stress, current_sleep, current_meds, default_period_duration)
     sorted_dates, cycle_lengths = dates_to_cycles(start_dates)
     last_period = sorted_dates[-1]
     as_of = parse_iso_date(as_of_date) if as_of_date else date.today()
     if as_of < last_period:
-        as_of = last_period
+        raise ValueError(
+            f"Period start date {last_period.isoformat()} cannot be after reference date {as_of.isoformat()}."
+        )
+
+    valid_durations = [int(d) for d in (period_durations or []) if 1 <= int(d) <= 14]
+    current_period_duration = valid_durations[-1] if valid_durations else default_period_duration
+    expected_duration = (
+        int(np.clip(round(float(np.median(valid_durations))), 3, 8))
+        if valid_durations
+        else default_period_duration
+    )
+
+    days_since_start = (as_of - last_period).days
+    is_currently_on_period = 0 <= days_since_start < current_period_duration
+    current_period_day = (days_since_start + 1) if is_currently_on_period else None
+    current_period_end = last_period + timedelta(days=current_period_duration - 1)
 
     factors: list[str] = []
+    if is_currently_on_period:
+        factors.append(
+            f"Active period detected: Day {current_period_day} of ~{current_period_duration} bleeding days "
+            f"(normal periods last 3–7 days; expected to finish around {current_period_end.isoformat()})."
+        )
+    else:
+        factors.append(
+            f"Current ongoing cycle (Day {days_since_start} since {last_period.isoformat()}; "
+            f"last period likely ended around {current_period_end.isoformat()})."
+        )
+
     bundle = load_model_bundle(model_path)
 
     stress_adj = max(0.0, current_stress - 6.0) * 1.1
@@ -77,7 +111,6 @@ def predict_next_period(
     trigger_delta = stress_adj + sleep_adj + med_adj
 
     if not cycle_lengths:
-        # Cold start: only 1 period date logged
         p50 = 38.0 + trigger_delta
         p10 = max(24.0, p50 - 9.0)
         p90 = min(75.0, p50 + 16.0)
@@ -105,7 +138,6 @@ def predict_next_period(
             ml_p50 = float(bundle["models"]["q50"].predict(x_row)[0])
             ml_p90 = float(bundle["models"]["q90"].predict(x_row)[0])
         else:
-            # Graceful fallback if model file is missing
             ml_p50 = personal_med + trigger_delta
             ml_p10 = ml_p50 - max(5.0, personal_std * 1.1)
             ml_p90 = ml_p50 + max(7.0, personal_std * 1.5)
@@ -116,15 +148,14 @@ def predict_next_period(
             p10 = min(ml_p10, p50 - 7.0)
             p90 = max(ml_p90, p50 + 11.0)
             factors.append(
-                f"Blended your 1 observed cycle ({cycle_lengths[0]} days) with clinical PCOS priors."
+                f"Blended your 1 past cycle ({cycle_lengths[0]} days) with clinical PCOS priors."
             )
         else:
-            # Blend ML quantile forecast with personal rolling median for outlier resilience
             p50 = 0.75 * ml_p50 + 0.25 * (personal_med + 0.5 * trigger_delta)
             p10 = min(ml_p10, p50 - 3.0)
             p90 = max(ml_p90, p50 + 4.0)
             factors.append(
-                f"Analyzed {len(cycle_lengths)} past cycles (recent median {personal_med:.0f} days, "
+                f"Analyzed {len(cycle_lengths)} past completed cycles (recent median {personal_med:.0f} days, "
                 f"std ±{personal_std:.1f} days)."
             )
 
@@ -139,7 +170,6 @@ def predict_next_period(
     p50 = float(np.clip(p50, p10 + 1.0, 145.0))
     p90 = float(np.clip(p90, p50 + 2.0, 160.0))
 
-    # Optional ovulation lock-in: luteal phase is typically 11-16 days post-ovulation
     ovulation_locked = False
     if ovulation_date is not None:
         ov_date = parse_iso_date(ovulation_date)
@@ -155,19 +185,24 @@ def predict_next_period(
             "luteal-phase lock narrowed window to ±2–3 days."
         )
 
-    # Mid-cycle conditional re-forecasting if today is already past predicted p50
-    current_cycle_day = (as_of - last_period).days
     is_delayed = False
-    if current_cycle_day >= round(p50):
+    if days_since_start >= round(p50):
         is_delayed = True
         remaining_pad = 3.0 if ovulation_locked else max(4.0, min(10.0, 0.25 * (p90 - p10)))
-        p10 = float(max(current_cycle_day, round(p10)))
-        p50 = float(current_cycle_day + round(remaining_pad))
+        p10 = float(max(days_since_start, round(p10)))
+        p50 = float(days_since_start + round(remaining_pad))
         p90 = float(max(p90, p50 + (4.0 if ovulation_locked else 9.0)))
         factors.append(
-            f"Conditional update: today is Cycle Day {current_cycle_day} (past initial median). "
+            f"Conditional update: today is Cycle Day {days_since_start} (past initial median). "
             "Re-forecasted upcoming window from today forward."
         )
+
+    if is_currently_on_period:
+        cycle_status = "current_period"
+    elif is_delayed:
+        cycle_status = "delayed_ongoing_cycle"
+    else:
+        cycle_status = "current_cycle"
 
     med_days = int(round(p50))
     min_days = int(max(21, round(p10)))
@@ -182,18 +217,25 @@ def predict_next_period(
         confidence_tier = "Wide (High Variability)"
 
     expected_dt = last_period + timedelta(days=med_days)
+    expected_end_dt = expected_dt + timedelta(days=expected_duration - 1)
     win_start_dt = last_period + timedelta(days=min_days)
     win_end_dt = last_period + timedelta(days=max_days)
 
     return {
         "last_period_date": last_period.isoformat(),
         "as_of_date": as_of.isoformat(),
-        "current_cycle_day": current_cycle_day,
+        "current_cycle_day": days_since_start,
+        "cycle_status": cycle_status,
+        "is_currently_on_period": is_currently_on_period,
+        "current_period_day": current_period_day,
+        "current_period_end_date": current_period_end.isoformat(),
+        "expected_period_duration_days": expected_duration,
         "completed_cycles_count": len(cycle_lengths),
         "predicted_cycle_length": med_days,
         "window_min_days": min_days,
         "window_max_days": max_days,
         "expected_date": expected_dt.isoformat(),
+        "expected_end_date": expected_end_dt.isoformat(),
         "window_start": win_start_dt.isoformat(),
         "window_end": win_end_dt.isoformat(),
         "uncertainty_plus_minus_days": half_width,
@@ -208,8 +250,7 @@ def predict_next_period(
 def build_clinical_summary(records: list[dict]) -> dict:
     """
     Build a doctor-visit clinical summary from saved cycle records.
-    Each record expects at least 'start_date', plus optional 'stress_level',
-    'sleep_quality', and 'medication_taken'.
+    Includes cycle length variability and bleeding duration checks.
     """
     if not records:
         return {
@@ -220,6 +261,8 @@ def build_clinical_summary(records: list[dict]) -> dict:
 
     ordered = sorted(records, key=lambda r: parse_iso_date(r["start_date"]))
     dates, lengths = dates_to_cycles([r["start_date"] for r in ordered])
+    durations = [int(r.get("period_duration_days") or DEFAULT_PERIOD_DURATION_DAYS) for r in ordered]
+    prolonged_bleeding = sum(1 for d in durations if d > 7)
 
     if not lengths:
         return {
@@ -227,6 +270,8 @@ def build_clinical_summary(records: list[dict]) -> dict:
             "completed_cycles": 0,
             "first_logged_date": dates[0].isoformat(),
             "last_logged_date": dates[-1].isoformat(),
+            "median_bleeding_days": round(float(np.median(durations)), 1),
+            "prolonged_bleeding_gt_7d": prolonged_bleeding,
             "message": "Log at least 1 more period start date to compute cycle lengths.",
         }
 
@@ -269,6 +314,8 @@ def build_clinical_summary(records: list[dict]) -> dict:
         "max_cycle_days": int(np.max(arr)),
         "std_dev_days": std_days,
         "cycle_range_days": cycle_range,
+        "median_bleeding_days": round(float(np.median(durations)), 1),
+        "prolonged_bleeding_gt_7d": prolonged_bleeding,
         "prolonged_cycles_gt_45d": prolonged_count,
         "short_cycles_lt_21d": short_count,
         "high_variability_flag": bool(cycle_range > 9 or std_days > 7.0),

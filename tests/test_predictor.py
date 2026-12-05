@@ -67,13 +67,45 @@ def test_mid_cycle_conditional_reforecast_never_predicts_past():
     assert date.fromisoformat(res["window_start"]) >= date(2027, 1, 25)
 
 
+def test_active_period_and_normal_duration_detection():
+    """Verify active bleeding vs ongoing cycle vs past cycle and bleeding duration span."""
+    # Day 3 of an active 5-day period
+    active = predict_next_period(
+        start_dates=["2026-09-10", "2026-10-20", "2026-12-03"],
+        period_durations=[5, 5, 5],
+        as_of_date="2026-12-05",
+    )
+    assert active["cycle_status"] == "current_period"
+    assert active["is_currently_on_period"] is True
+    assert active["current_period_day"] == 3
+    assert active["current_period_end_date"] == "2026-12-07"
+    assert active["expected_period_duration_days"] == 5
+    assert (
+        date.fromisoformat(active["expected_end_date"])
+        - date.fromisoformat(active["expected_date"])
+    ).days == 4
+
+    # Day 15 of ongoing cycle (past bleeding days)
+    ongoing = predict_next_period(
+        start_dates=["2026-09-10", "2026-10-20", "2026-11-20"],
+        period_durations=[5, 5, 5],
+        as_of_date="2026-12-05",
+    )
+    assert ongoing["cycle_status"] == "current_cycle"
+    assert ongoing["is_currently_on_period"] is False
+    assert ongoing["current_period_day"] is None
+
+
 def test_invalid_inputs_raise_clear_errors():
-    """Verify bounds and chronological validation raise ValueError."""
+    """Verify bounds, future start dates, and chronological validation raise ValueError."""
     with pytest.raises(ValueError, match="stress_level"):
         predict_next_period(["2026-11-30"], current_stress=15)
 
     with pytest.raises(ValueError, match="ovulation_date"):
         predict_next_period(["2026-11-30"], ovulation_date="2026-11-15")
+
+    with pytest.raises(ValueError, match="cannot be after reference date"):
+        predict_next_period(["2026-12-10"], as_of_date="2026-12-05")
 
 
 def test_build_clinical_summary():

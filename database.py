@@ -21,13 +21,14 @@ def _connect(db_path: str | None = None) -> sqlite3.Connection:
 
 
 def init_db(db_path: str | None = None) -> None:
-    """Create the cycles table if it does not already exist."""
+    """Create the cycles table and apply lightweight column migrations."""
     with _connect(db_path) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS cycles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 start_date TEXT NOT NULL UNIQUE,
+                period_duration_days INTEGER NOT NULL DEFAULT 5,
                 stress_level INTEGER NOT NULL DEFAULT 5,
                 sleep_quality INTEGER NOT NULL DEFAULT 3,
                 medication_taken INTEGER NOT NULL DEFAULT 0,
@@ -38,16 +39,32 @@ def init_db(db_path: str | None = None) -> None:
             )
             """
         )
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(cycles)").fetchall()
+        }
+        if "period_duration_days" not in cols:
+            conn.execute(
+                "ALTER TABLE cycles ADD COLUMN period_duration_days INTEGER NOT NULL DEFAULT 5"
+            )
         conn.commit()
 
 
-def list_cycles(db_path: str | None = None) -> list[dict]:
-    """Return logged periods sorted chronologically with derived cycle lengths."""
+def list_cycles(
+    db_path: str | None = None,
+    as_of_date: date | None = None,
+) -> list[dict]:
+    """
+    Return logged periods sorted chronologically with derived cycle lengths,
+    expected bleeding end dates, and whether each entry is past, active bleeding,
+    or the current ongoing cycle.
+    """
     init_db(db_path)
+    ref_date = as_of_date or date.today()
     with _connect(db_path) as conn:
         rows = conn.execute(
             """
-            SELECT id, start_date, stress_level, sleep_quality,
+            SELECT id, start_date, period_duration_days, stress_level, sleep_quality,
                    medication_taken, ovulation_date, symptoms, notes, created_at
             FROM cycles
             ORDER BY start_date ASC
@@ -56,17 +73,28 @@ def list_cycles(db_path: str | None = None) -> list[dict]:
 
     items = [dict(row) for row in rows]
     for idx, item in enumerate(items):
+        d1 = datetime.strptime(item["start_date"], "%Y-%m-%d").date()
+        dur = int(item.get("period_duration_days") or 5)
+        item["period_duration_days"] = dur
+        item["period_end_date"] = (d1 + timedelta(days=dur - 1)).isoformat()
+
         if idx + 1 < len(items):
-            d1 = datetime.strptime(item["start_date"], "%Y-%m-%d").date()
             d2 = datetime.strptime(items[idx + 1]["start_date"], "%Y-%m-%d").date()
             item["cycle_length"] = (d2 - d1).days
+            item["cycle_status"] = "past"
         else:
             item["cycle_length"] = None
+            days_since = (ref_date - d1).days
+            if 0 <= days_since < dur:
+                item["cycle_status"] = "current_period"
+            else:
+                item["cycle_status"] = "current_cycle"
     return items
 
 
 def add_cycle(
     start_date: str,
+    period_duration_days: int = 5,
     stress_level: int = 5,
     sleep_quality: int = 3,
     medication_taken: int = 0,
@@ -82,13 +110,14 @@ def add_cycle(
         cur = conn.execute(
             """
             INSERT INTO cycles (
-                start_date, stress_level, sleep_quality, medication_taken,
-                ovulation_date, symptoms, notes, created_at
+                start_date, period_duration_days, stress_level, sleep_quality,
+                medication_taken, ovulation_date, symptoms, notes, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 start_date,
+                period_duration_days,
                 stress_level,
                 sleep_quality,
                 medication_taken,
@@ -126,7 +155,6 @@ def seed_demo_cycles(db_path: str | None = None) -> list[dict]:
     """Replace current records with a realistic sample PCOS history relative to today."""
     clear_cycles(db_path)
     latest_start = date.today() - timedelta(days=10)
-    # Build backwards with realistic irregular -> stabilizing PCOS cycle gaps
     gaps = [38, 42, 46, 55, 48, 39]
     starts = [latest_start]
     cursor = latest_start
@@ -136,13 +164,13 @@ def seed_demo_cycles(db_path: str | None = None) -> list[dict]:
     starts.reverse()
 
     metadata = [
-        (6, 3, 0, None, "Fatigue", "Baseline irregular cycle"),
-        (8, 2, 0, None, "Acne flare, bloating", "High-stress week"),
-        (7, 3, 0, None, "Cramps", "Prolonged 55-day gap"),
-        (5, 4, 1, None, "Mild cramps", "Started cycle-regulating routine"),
-        (4, 4, 1, None, "Energy improved", "Cycle stabilizing"),
-        (5, 4, 1, None, "Mild PMS", "More consistent length"),
-        (6, 3, 1, None, "Light cramps", "Latest logged period"),
+        (5, 6, 3, 0, None, "Fatigue", "Baseline irregular cycle"),
+        (6, 8, 2, 0, None, "Acne flare, bloating", "High-stress week"),
+        (5, 7, 3, 0, None, "Cramps", "Prolonged 55-day gap"),
+        (4, 5, 4, 1, None, "Mild cramps", "Started cycle-regulating routine"),
+        (5, 4, 4, 1, None, "Energy improved", "Cycle stabilizing"),
+        (5, 5, 4, 1, None, "Mild PMS", "More consistent length"),
+        (5, 6, 3, 1, None, "Light cramps", "Latest logged period"),
     ]
     for start_dt, meta in zip(starts, metadata):
         add_cycle(start_dt.isoformat(), *meta, db_path=db_path)

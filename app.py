@@ -4,6 +4,7 @@ FastAPI Backend + Dashboard Server for PCOS Next-Period Date Predictor.
 
 from contextlib import asynccontextmanager
 import csv
+from datetime import date
 import io
 import json
 import os
@@ -79,6 +80,12 @@ def get_cycles():
 @app.post("/api/cycles", response_model=CycleOut, status_code=201)
 def create_cycle(payload: CycleCreate):
     """Log a new period start date and optional cycle context."""
+    if date.fromisoformat(payload.start_date) > date.today():
+        raise HTTPException(
+            status_code=422,
+            detail="Period start date cannot be in the future.",
+        )
+
     existing = list_cycles()
     candidate_dates = [row["start_date"] for row in existing] + [payload.start_date]
     try:
@@ -95,6 +102,7 @@ def create_cycle(payload: CycleCreate):
     try:
         created = add_cycle(
             start_date=payload.start_date,
+            period_duration_days=payload.period_duration_days,
             stress_level=payload.stress_level,
             sleep_quality=payload.sleep_quality,
             medication_taken=payload.medication_taken,
@@ -105,7 +113,6 @@ def create_cycle(payload: CycleCreate):
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="Period start date already logged.") from exc
 
-    # Re-fetch to include derived cycle_length if placed before a later date
     for item in list_cycles():
         if item["id"] == created["id"]:
             return item
@@ -151,6 +158,7 @@ def get_saved_prediction(
 
     latest = records[-1]
     start_dates = [r["start_date"] for r in records]
+    durations = [int(r.get("period_duration_days") or 5) for r in records]
     stresses = [float(r["stress_level"]) for r in records[:-1]]
     sleeps = [float(r["sleep_quality"]) for r in records[:-1]]
     meds = [int(r["medication_taken"]) for r in records[:-1]]
@@ -163,6 +171,7 @@ def get_saved_prediction(
     try:
         return predict_next_period(
             start_dates=start_dates,
+            period_durations=durations,
             stress_levels=stresses or None,
             sleep_qualities=sleeps or None,
             medications=meds or None,
@@ -182,6 +191,8 @@ def predict_stateless(payload: StatelessPredictRequest):
     try:
         return predict_next_period(
             start_dates=payload.start_dates,
+            period_durations=payload.period_durations,
+            default_period_duration=payload.default_period_duration,
             stress_levels=payload.stress_levels,
             sleep_qualities=payload.sleep_qualities,
             medications=payload.medications,
@@ -214,6 +225,8 @@ def export_clinical_csv():
     writer.writerow(
         [
             "start_date",
+            "period_duration_days",
+            "cycle_status",
             "cycle_length_days",
             "stress_level_1_to_10",
             "sleep_quality_1_to_5",
@@ -227,6 +240,8 @@ def export_clinical_csv():
         writer.writerow(
             [
                 row["start_date"],
+                row["period_duration_days"],
+                row["cycle_status"],
                 row["cycle_length"] if row["cycle_length"] is not None else "ongoing",
                 row["stress_level"],
                 row["sleep_quality"],
