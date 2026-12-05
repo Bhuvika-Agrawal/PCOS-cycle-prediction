@@ -32,8 +32,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dates",
         nargs="+",
-        default=["2026-07-12", "2026-08-29", "2026-10-14", "2026-11-30"],
-        help="Past period start dates in YYYY-MM-DD format.",
+        required=True,
+        help="Past period start dates in YYYY-MM-DD format (1 or more).",
     )
     parser.add_argument("--stress", type=float, default=6.0, help="Current stress level (1-10).")
     parser.add_argument("--sleep", type=float, default=3.0, help="Current sleep quality (1-5).")

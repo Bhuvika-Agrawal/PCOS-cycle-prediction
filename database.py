@@ -2,7 +2,7 @@
 SQLite Persistence Layer for PCOS Period Tracking.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import os
 import sqlite3
 
@@ -123,17 +123,27 @@ def clear_cycles(db_path: str | None = None) -> int:
 
 
 def seed_demo_cycles(db_path: str | None = None) -> list[dict]:
-    """Replace current records with a realistic sample PCOS history ending 2026-11-30."""
+    """Replace current records with a realistic sample PCOS history relative to today."""
     clear_cycles(db_path)
-    demo_entries = [
-        ("2026-03-10", 6, 3, 0, None, "Fatigue", "Baseline irregular cycle"),
-        ("2026-04-27", 8, 2, 0, None, "Acne flare, bloating", "Exam stress week"),
-        ("2026-06-21", 7, 3, 0, None, "Cramps", "Prolonged 55-day gap"),
-        ("2026-08-08", 5, 4, 1, None, "Mild cramps", "Started inositol consistently"),
-        ("2026-09-21", 4, 4, 1, None, "Energy improved", "Cycle stabilizing"),
-        ("2026-10-29", 5, 4, 1, None, "Mild PMS", "38-day cycle"),
-        ("2026-11-30", 6, 3, 1, None, "Light cramps", "Latest logged period"),
+    latest_start = date.today() - timedelta(days=10)
+    # Build backwards with realistic irregular -> stabilizing PCOS cycle gaps
+    gaps = [38, 42, 46, 55, 48, 39]
+    starts = [latest_start]
+    cursor = latest_start
+    for gap in gaps:
+        cursor = cursor - timedelta(days=gap)
+        starts.append(cursor)
+    starts.reverse()
+
+    metadata = [
+        (6, 3, 0, None, "Fatigue", "Baseline irregular cycle"),
+        (8, 2, 0, None, "Acne flare, bloating", "High-stress week"),
+        (7, 3, 0, None, "Cramps", "Prolonged 55-day gap"),
+        (5, 4, 1, None, "Mild cramps", "Started cycle-regulating routine"),
+        (4, 4, 1, None, "Energy improved", "Cycle stabilizing"),
+        (5, 4, 1, None, "Mild PMS", "More consistent length"),
+        (6, 3, 1, None, "Light cramps", "Latest logged period"),
     ]
-    for entry in demo_entries:
-        add_cycle(*entry, db_path=db_path)
+    for start_dt, meta in zip(starts, metadata):
+        add_cycle(start_dt.isoformat(), *meta, db_path=db_path)
     return list_cycles(db_path)

@@ -86,4 +86,5 @@ def test_stateless_predict_and_demo_seed(client: TestClient):
 
     demo = client.post("/api/demo-data")
     assert demo.status_code == 200
-    assert demo.json()[-1]["start_date"] == "2026-11-30"
+    assert len(demo.json()) == 7
+    assert demo.json()[-1]["cycle_length"] is None

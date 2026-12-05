@@ -129,7 +129,7 @@ def remove_all_cycles():
 
 @app.post("/api/demo-data", response_model=list[CycleOut])
 def load_demo_data():
-    """Load a realistic sample PCOS cycle history ending on 2026-11-30."""
+    """Load a realistic sample PCOS cycle history relative to today."""
     return seed_demo_cycles()
 
 

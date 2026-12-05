@@ -212,7 +212,7 @@
         <p>Log period start dates & optional triggers for adaptive date windows and clinical tracking.</p>
       </div>
       <div class="btn-row">
-        <button id="demoBtn" type="button">Load Sample History (Nov 30, 2026)</button>
+        <button id="demoBtn" type="button">Load Sample History</button>
         <a class="btn-link" href="/api/clinical-summary/export">Download Doctor CSV</a>
         <a class="btn-link" href="/docs" target="_blank">API Docs</a>
         <button id="clearBtn" type="button">Clear All</button>
@@ -637,7 +637,7 @@
     document.getElementById("demoBtn").onclick = async () => {
       showNotice("");
       await fetchJSON("/api/demo-data", { method: "POST" });
-      els.simAsOf.value = "2026-12-05";
+      els.simAsOf.value = new Date().toISOString().slice(0, 10);
       await loadAll();
     };
 
